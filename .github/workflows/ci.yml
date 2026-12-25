@@ -1,0 +1,27 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+      - name: Check and test alert rules
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w --entrypoint promtool prom/prometheus:v3.5.0 check rules prometheus/rules.yml
+          docker run --rm -v "$PWD:/w" -w /w --entrypoint promtool prom/prometheus:v3.5.0 test rules tests/rules_test.yml
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build
+      - name: App, Prometheus and Grafana answer
+        run: |
+          for url in localhost:8000/checkout localhost:9090/-/ready localhost:3000/api/dashboards/uid/slo-lab; do
+            curl -sSf --retry 30 --retry-delay 2 --retry-all-errors "$url" > /dev/null
+          done
+      - if: always()
+        run: docker compose logs --tail 50
