@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>slo-lab architecture</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Helvetica, Arial, sans-serif; background: #f8fafc; color: #111827; }
+  header, #info { padding: 12px 20px; }
+  h1 { margin: 0; font-size: 22px; }
+  p { margin: 4px 0; color: #4b5563; }
+  button { font: inherit; padding: 6px 12px; margin: 4px 6px 0 0; border: 1px solid #9ca3af; border-radius: 6px; background: #fff; cursor: pointer; }
+  button[aria-pressed="true"] { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+  canvas { display: block; width: 100%; height: 62vh; min-height: 320px; cursor: grab; touch-action: none; }
+  #info { min-height: 80px; }
+  a { color: #1d4ed8; }
+</style>
+</head>
+<body>
+<header>
+  <h1>slo-lab architecture</h1>
+  <p>Drag to rotate, scroll to zoom, and click a box to read what it does.</p>
+  <div id="buttons"></div>
+  <button id="break" aria-pressed="false">Inject errors</button>
+</header>
+<canvas id="c" aria-label="3D diagram of load.py, the FastAPI app, Prometheus and Grafana"></canvas>
+<div id="info" aria-live="polite"></div>
+<script>
+const nodes = [
+  { id: 'load', name: 'load.py', x: -230, z: -90, color: [107,114,128],
+    text: 'A Python script that sends about 20 requests a second to /checkout. It can ask the app to fail or slow down a share of them. It runs outside Docker.' },
+  { id: 'app', name: 'FastAPI app', x: -10, z: -90, color: [37,99,235],
+    text: 'Serves /checkout, accepts injected faults on /faults and publishes request counts and durations on /metrics. Port 8000.' },
+  { id: 'prom', name: 'Prometheus', x: 210, z: -90, color: [234,88,12],
+    text: 'Scrapes /metrics, records error and slow-request ratios, and evaluates four burn-rate alerts. Port 9090.' },
+  { id: 'graf', name: 'Grafana', x: 210, z: 130, color: [5,150,105],
+    text: 'Queries Prometheus and shows the Checkout SLO dashboard. Port 3000.' }
+];
+const links = [['load','app'], ['prom','app'], ['graf','prom']];
+const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+const cv = document.getElementById('c'), g = cv.getContext('2d'), info = document.getElementById('info');
+let yaw = -0.5, pitch = 0.65, zoom = 1, selected = null, broken = false, drag = null, moved = 0, hits = [];
+
+function size() {
+  const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  cv.width = r.width * d; cv.height = r.height * d; g.setTransform(d, 0, 0, d, 0, 0);
+}
+function project(x, y, z) {
+  const r = cv.getBoundingClientRect();
+  const X = x * Math.cos(yaw) - z * Math.sin(yaw), Z = x * Math.sin(yaw) + z * Math.cos(yaw);
+  const Y = y * Math.cos(pitch) + Z * Math.sin(pitch), depth = Z * Math.cos(pitch) - y * Math.sin(pitch);
+  const s = zoom * Math.min(r.width / 760, r.height / 580) * 900 / (900 + depth);
+  return { x: r.width / 2 + X * s, y: r.height / 2 - Y * s, d: depth };
+}
+function faces(cx, cz, w, h, d, y0, color) {
+  const p = [];
+  for (const y of [y0, y0 + h]) for (const [a, b] of [[-1,-1],[1,-1],[1,1],[-1,1]]) p.push(project(cx + a * w / 2, y, cz + b * d / 2));
+  return [[[4,5,6,7],1.1],[[0,1,5,4],0.8],[[1,2,6,5],0.65],[[2,3,7,6],0.8],[[3,0,4,7],0.65]].map(([ids, shade]) => {
+    const pts = ids.map(i => p[i]);
+    return { pts, d: pts.reduce((s, q) => s + q.d, 0) / 4, fill: 'rgb(' + color.map(v => Math.min(255, v * shade) | 0) + ')' };
+  });
+}
+function polygon(pts, fill, stroke) {
+  g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)); g.closePath();
+  g.fillStyle = fill; g.fill(); g.strokeStyle = stroke; g.lineWidth = 1.2; g.stroke();
+}
+function dot(q, color, radius) {
+  g.beginPath(); g.arc(q.x, q.y, radius, 0, 7); g.fillStyle = color; g.fill();
+  g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke();
+}
+function draw(t) {
+  const r = cv.getBoundingClientRect();
+  g.clearRect(0, 0, r.width, r.height);
+  for (const f of faces(100, 20, 390, 14, 360, -14, [203,213,225]).sort((a, b) => b.d - a.d)) polygon(f.pts, f.fill, '#94a3b8');
+  const all = [];
+  for (const n of nodes) {
+    const red = broken && n.id === 'prom';
+    for (const f of faces(n.x, n.z, 100, 55, 100, 0, red ? [185,28,28] : n.color)) all.push({ ...f, node: n });
+  }
+  all.sort((a, b) => b.d - a.d);
+  hits = all;
+  for (const f of all) polygon(f.pts, f.fill, f.node === selected ? '#facc15' : '#1f2937');
+  links.forEach(([from, to], i) => {
+    const a = byId[from], b = byId[to], dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz), cut = 56 / len;
+    const at = k => project(a.x + dx * k, 30, a.z + dz * k);
+    const s = at(cut), e = at(1 - cut);
+    g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(e.x, e.y); g.strokeStyle = '#374151'; g.lineWidth = 3; g.stroke();
+    for (let k = 0; k < 4; k++) {
+      const u = (t / 1800 + k / 4) % 1;
+      dot(at(cut + u * (1 - 2 * cut)), broken && i === 0 && k === 0 ? '#dc2626' : '#16a34a', 6);
+    }
+  });
+  g.textAlign = 'center'; g.font = '600 14px "Segoe UI", sans-serif';
+  for (const n of nodes) {
+    const q = project(n.x, 80, n.z), w = g.measureText(n.name).width + 14;
+    g.fillStyle = '#fff'; g.fillRect(q.x - w / 2, q.y - 15, w, 21); g.fillStyle = '#111827'; g.fillText(n.name, q.x, q.y);
+  }
+  requestAnimationFrame(draw);
+}
+function show(n) {
+  selected = n;
+  info.innerHTML = n ? '<strong>' + n.name + '</strong><p>' + n.text + '</p>'
+    : '<p><a href="https://github.com/priyanka-sre/slo-lab">Code on GitHub</a></p>';
+}
+function inside(pt, pts) {
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i], b = pts[j];
+    if ((a.y > pt.y) !== (b.y > pt.y) && pt.x < (b.x - a.x) * (pt.y - a.y) / (b.y - a.y) + a.x) c = !c;
+  }
+  return c;
+}
+for (const n of nodes) {
+  const b = document.createElement('button'); b.textContent = n.name; b.onclick = () => show(n);
+  document.getElementById('buttons').appendChild(b);
+}
+document.getElementById('break').onclick = e => {
+  broken = !broken; e.target.setAttribute('aria-pressed', broken);
+  e.target.textContent = broken ? 'Stop errors' : 'Inject errors';
+  selected = null;
+  info.innerHTML = broken ? '<strong>Illustration only</strong><p>Some requests fail (red dots). In the real lab, the error-budget alerts in Prometheus start firing after a few minutes.</p>' : '';
+};
+cv.onpointerdown = e => { drag = { x: e.clientX, y: e.clientY }; moved = 0; cv.setPointerCapture(e.pointerId); };
+cv.onpointermove = e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; moved += Math.abs(dx) + Math.abs(dy);
+  yaw += dx * 0.008; pitch = Math.max(0.15, Math.min(1.45, pitch + dy * 0.008)); drag = { x: e.clientX, y: e.clientY };
+};
+cv.onpointerup = e => {
+  drag = null;
+  if (moved > 6) return;
+  const r = cv.getBoundingClientRect(), pt = { x: e.clientX - r.left, y: e.clientY - r.top };
+  const hit = [...hits].reverse().find(f => inside(pt, f.pts));
+  show(hit ? hit.node : null);
+};
+cv.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.5, Math.min(2.2, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); }, { passive: false });
+window.addEventListener('resize', size);
+size(); show(null); requestAnimationFrame(draw);
+</script>
+</body>
+</html>
