@@ -1,0 +1,10 @@
+# Lab only: every alert goes to the local test webhook, not to a real pager.
+route:
+  receiver: test-webhook
+  group_by: [alertname]
+  group_wait: 5s
+  group_interval: 10s
+receivers:
+  - name: test-webhook
+    webhook_configs:
+      - url: http://webhook:5001/

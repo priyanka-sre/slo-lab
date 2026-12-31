@@ -1,0 +1,5 @@
+{
+  "availability_target": 0.999,
+  "latency_target": 0.99,
+  "latency_threshold_seconds": 0.3
+}
