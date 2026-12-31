@@ -9,7 +9,9 @@
 | ErrorBudgetTicket | 1x | 3d and 6h | Ticket |
 | LatencyBudgetFastBurn | 14.4x | 1h and 5m | Page: act now |
 
-Both windows must be over the limit. The long one shows the problem is significant; the short one shows it is still happening.
+`CheckoutDown` (page) is separate: Prometheus has not been able to scrape the app for 1 minute. Check `docker compose ps` and `docker compose logs app`, then run `docker compose start app`.
+
+For the burn-rate alerts, both windows must be over the limit. The long one shows the problem is significant; the short one shows it is still happening.
 
 ## Check
 
