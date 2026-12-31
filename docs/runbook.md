@@ -11,6 +11,8 @@
 
 `CheckoutDown` (page) is separate: Prometheus has not been able to scrape the app for 1 minute. Check `docker compose ps` and `docker compose logs app`, then run `docker compose start app`.
 
+`CheckoutTargetMissing` (page) means Prometheus has no checkout target: check `prometheus/prometheus.yml`. `CheckoutNoTraffic` (ticket) means the app is up but idle: check whatever sends the requests.
+
 For the burn-rate alerts, both windows must be over the limit. The long one shows the problem is significant; the short one shows it is still happening.
 
 ## Check

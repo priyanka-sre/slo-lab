@@ -9,6 +9,7 @@ jobs:
         with: {python-version: "3.12"}
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
+      - run: python scripts/gen_rules.py --check
       - name: Check and test alert rules
         run: |
           docker run --rm -v "$PWD:/w" -w /w --entrypoint promtool prom/prometheus:v3.5.0 check rules prometheus/rules.yml

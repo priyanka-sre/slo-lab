@@ -1,7 +1,7 @@
 name: Chaos experiments
 on:
   pull_request:
-    paths: ["chaos/**", "prometheus/**", "app/**", ".github/workflows/chaos.yml"]
+    paths: ["chaos/**", "alertmanager/**", "docker-compose.yml", "prometheus/**", "app/**", ".github/workflows/chaos.yml"]
   workflow_dispatch:
 jobs:
   experiment:
@@ -10,9 +10,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [errors, latency, outage]
+        name: [errors, latency, outage, no-traffic]
     steps:
       - uses: actions/checkout@v4
       - run: python3 chaos/run.py ${{ matrix.name }}
       - if: always()
-        run: docker compose logs --tail 30 prometheus
+        run: docker compose logs --tail 30 prometheus alertmanager webhook

@@ -13,6 +13,19 @@ services:
       - ./prometheus:/etc/prometheus:ro
     ports: ["127.0.0.1:9090:9090"]
 
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+    ports: ["127.0.0.1:9093:9093"]
+
+  webhook:
+    image: python:3.12-slim
+    command: ["python", "/srv/webhook.py"]
+    volumes:
+      - ./scripts/webhook.py:/srv/webhook.py:ro
+    ports: ["127.0.0.1:5001:5001"]
+
   grafana:
     image: grafana/grafana:11.6.0
     environment:
