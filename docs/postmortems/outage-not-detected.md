@@ -25,6 +25,7 @@ Added `CheckoutDown` (`up{job="checkout"} == 0` for 1 minute), a rule test and a
 
 ## Still open
 
-- [ ] Send pages somewhere: there is no Alertmanager, so nobody is notified.
-- [ ] Alert if the scrape target disappears from the configuration (then there is no `up` series).
-- [ ] Alert if traffic drops to zero while the app is up.
+- [x] Send pages somewhere: Alertmanager now delivers to a test webhook.
+- [ ] Connect a real pager: the webhook only records alerts, so nobody is notified.
+- [x] Alert if the scrape target disappears: `CheckoutTargetMissing` (rule test only).
+- [x] Alert if traffic drops to zero while the app is up: `CheckoutNoTraffic`.

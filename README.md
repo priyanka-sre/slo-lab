@@ -34,7 +34,7 @@ After you stop the faults, the fast-burn alert clears within several minutes. Th
 
 ## Chaos experiments
 
-Three failure experiments (errors, latency, outage) check that the right alert fires and clears: [results](docs/chaos.md). The outage one found that stopping the app raised no alert; see the [postmortem](docs/postmortems/outage-not-detected.md).
+Four failure experiments (errors, latency, outage, no traffic) check that the right alert fires, reaches a test webhook and clears: [results](docs/chaos.md). The outage one found that stopping the app raised no alert; see the [postmortem](docs/postmortems/outage-not-detected.md).
 
 ## Test
 
@@ -53,11 +53,18 @@ promtool test rules tests/rules_test.yml
 ## Limits
 
 - A fresh lab has only minutes of data, so the 1h, 6h, 3d and 30d figures cover just that data. Alerts fire much sooner than they would with a full history.
-- There is no Alertmanager, so alerts show in Prometheus but notify nobody.
+- Alertmanager sends alerts to a local test webhook only, so nobody is notified.
 - The fault endpoint has no authentication. Keep the lab on your own machine.
+
+## SLO targets and alert rules
+
+`prometheus/rules.yml` is generated from [slo.json](slo.json). After changing a target, run `python3 scripts/gen_rules.py`; CI fails if the file is out of date. The rule tests and the SLO table above are written for the current targets, so update them too.
+
+## Run on kind
+
+The `kind` workflow runs the app and Prometheus on a temporary local cluster, stops the app and checks that `CheckoutDown` fires. Manifests are in [k8s](k8s/lab.yaml). Alertmanager and Grafana run with Compose only.
 
 ## Next steps
 
-1. Add Alertmanager and send pages to a test webhook.
-2. Run it on a local kind cluster.
-3. Generate the rules from one SLO definition file.
+1. Connect Alertmanager to a real pager or chat channel.
+2. Add Alertmanager and Grafana to the kind setup.
