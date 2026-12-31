@@ -32,6 +32,10 @@ The longer the healthy run before it, the longer an alert takes to fire. With 10
 
 After you stop the faults, the fast-burn alert clears within several minutes. The 6-hour and 3-day alerts stay on much longer.
 
+## Chaos experiments
+
+Three failure experiments (errors, latency, outage) check that the right alert fires and clears: [results](docs/chaos.md). The outage one found that stopping the app raised no alert; see the [postmortem](docs/postmortems/outage-not-detected.md).
+
 ## Test
 
 ```bash
