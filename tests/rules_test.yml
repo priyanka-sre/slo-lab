@@ -56,3 +56,20 @@ tests:
       - eval_time: 30m
         alertname: ErrorBudgetTicket
         exp_alerts: []
+
+  # App down: the scrape fails, so CheckoutDown fires.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="checkout", instance="app:8000"}'
+        values: "1x5 0x10"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CheckoutDown
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: CheckoutDown
+        exp_alerts:
+          - exp_labels: {severity: page, job: checkout, instance: "app:8000"}
+            exp_annotations:
+              summary: "Prometheus cannot scrape the checkout app"
+              runbook: docs/runbook.md
