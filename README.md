@@ -2,7 +2,7 @@
 
 A small lab for practising SLOs and burn-rate alerting with Prometheus and Grafana. It is a learning project, not a production setup.
 
-![3D architecture diagram: load.py calls the FastAPI app, Prometheus scrapes it, Grafana queries Prometheus](docs/architecture-3d.svg)
+![3D architecture diagram: load.py calls the FastAPI app, Prometheus scrapes it, Grafana queries Prometheus, and Prometheus sends alerts through Alertmanager to a test webhook](docs/architecture-3d.svg)
 
 [Open the interactive 3D version](https://priyanka-sre.github.io/slo-lab/)
 

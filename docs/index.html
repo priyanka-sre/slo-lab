@@ -24,20 +24,26 @@
   <div id="buttons"></div>
   <button id="break" aria-pressed="false">Inject errors</button>
 </header>
-<canvas id="c" aria-label="3D diagram of load.py, the FastAPI app, Prometheus and Grafana"></canvas>
+<canvas id="c" aria-label="3D diagram of load.py, the FastAPI app, Prometheus, Grafana, Alertmanager and a test webhook"></canvas>
 <div id="info" aria-live="polite"></div>
 <script>
 const nodes = [
-  { id: 'load', name: 'load.py', x: -230, z: -90, color: [107,114,128],
+  { id: 'load', name: 'load.py', x: -340, z: -90, color: [107,114,128],
     text: 'A Python script that sends about 20 requests a second to /checkout. It can ask the app to fail or slow down a share of them. It runs outside Docker.' },
-  { id: 'app', name: 'FastAPI app', x: -10, z: -90, color: [37,99,235],
+  { id: 'app', name: 'FastAPI app', x: -120, z: -90, color: [37,99,235],
     text: 'Serves /checkout, accepts injected faults on /faults and publishes request counts and durations on /metrics. Port 8000.' },
-  { id: 'prom', name: 'Prometheus', x: 210, z: -90, color: [234,88,12],
-    text: 'Scrapes /metrics, records error and slow-request ratios, and evaluates four burn-rate alerts. Port 9090.' },
-  { id: 'graf', name: 'Grafana', x: 210, z: 130, color: [5,150,105],
-    text: 'Queries Prometheus and shows the Checkout SLO dashboard. Port 3000.' }
+  { id: 'prom', name: 'Prometheus', x: 100, z: -90, color: [234,88,12],
+    text: 'Scrapes /metrics, records error and slow-request ratios, and evaluates seven alerts: four on budget burn and three that catch a stopped, missing or idle app. Port 9090.' },
+  { id: 'graf', name: 'Grafana', x: 100, z: 130, color: [5,150,105],
+    text: 'Queries Prometheus and shows the Checkout SLO dashboard. Port 3000.' },
+  { id: 'am', name: 'Alertmanager', x: 320, z: -90, color: [219,39,119],
+    text: 'Receives firing alerts from Prometheus, groups them and sends them on. Port 9093.' },
+  { id: 'hook', name: 'Test webhook', x: 320, z: 130, color: [124,58,237],
+    text: 'A stand-in for a real pager. It records the alerts it receives, so the chaos experiments can check that they arrived. Nobody is notified. Port 5001.' }
 ];
-const links = [['load','app'], ['prom','app'], ['graf','prom']];
+// Alerts flow only while errors are being injected.
+const alertLinks = 3;
+const links = [['load','app'], ['prom','app'], ['graf','prom'], ['prom','am'], ['am','hook']];
 const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
 const cv = document.getElementById('c'), g = cv.getContext('2d'), info = document.getElementById('info');
 let yaw = -0.5, pitch = 0.65, zoom = 1, selected = null, broken = false, drag = null, moved = 0, hits = [];
@@ -50,7 +56,7 @@ function project(x, y, z) {
   const r = cv.getBoundingClientRect();
   const X = x * Math.cos(yaw) - z * Math.sin(yaw), Z = x * Math.sin(yaw) + z * Math.cos(yaw);
   const Y = y * Math.cos(pitch) + Z * Math.sin(pitch), depth = Z * Math.cos(pitch) - y * Math.sin(pitch);
-  const s = zoom * Math.min(r.width / 760, r.height / 580) * 900 / (900 + depth);
+  const s = zoom * Math.min(r.width / 1060, r.height / 700) * 900 / (900 + depth);
   return { x: r.width / 2 + X * s, y: r.height / 2 - Y * s, d: depth };
 }
 function faces(cx, cz, w, h, d, y0, color) {
@@ -72,7 +78,7 @@ function dot(q, color, radius) {
 function draw(t) {
   const r = cv.getBoundingClientRect();
   g.clearRect(0, 0, r.width, r.height);
-  for (const f of faces(100, 20, 390, 14, 360, -14, [203,213,225]).sort((a, b) => b.d - a.d)) polygon(f.pts, f.fill, '#94a3b8');
+  for (const f of faces(100, 20, 610, 14, 360, -14, [203,213,225]).sort((a, b) => b.d - a.d)) polygon(f.pts, f.fill, '#94a3b8');
   const all = [];
   for (const n of nodes) {
     const red = broken && n.id === 'prom';
@@ -86,9 +92,10 @@ function draw(t) {
     const at = k => project(a.x + dx * k, 30, a.z + dz * k);
     const s = at(cut), e = at(1 - cut);
     g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(e.x, e.y); g.strokeStyle = '#374151'; g.lineWidth = 3; g.stroke();
+    if (i >= alertLinks && !broken) return;
     for (let k = 0; k < 4; k++) {
       const u = (t / 1800 + k / 4) % 1;
-      dot(at(cut + u * (1 - 2 * cut)), broken && i === 0 && k === 0 ? '#dc2626' : '#16a34a', 6);
+      dot(at(cut + u * (1 - 2 * cut)), (broken && i === 0 && k === 0) || i >= alertLinks ? '#dc2626' : '#16a34a', 6);
     }
   });
   g.textAlign = 'center'; g.font = '600 14px "Segoe UI", sans-serif';
@@ -119,7 +126,7 @@ document.getElementById('break').onclick = e => {
   broken = !broken; e.target.setAttribute('aria-pressed', broken);
   e.target.textContent = broken ? 'Stop errors' : 'Inject errors';
   selected = null;
-  info.innerHTML = broken ? '<strong>Illustration only</strong><p>Some requests fail (red dots). In the real lab, the error-budget alerts in Prometheus start firing after a few minutes.</p>' : '';
+  info.innerHTML = broken ? '<strong>Illustration only</strong><p>Some requests fail (red dots). In the real lab, the error-budget alerts in Prometheus fire within a few minutes and reach the test webhook through Alertmanager.</p>' : '';
 };
 cv.onpointerdown = e => { drag = { x: e.clientX, y: e.clientY }; moved = 0; cv.setPointerCapture(e.pointerId); };
 cv.onpointermove = e => {
